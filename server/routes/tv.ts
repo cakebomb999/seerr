@@ -1,10 +1,14 @@
+import { getMalIdFromTmdb } from '@server/api/anilist';
 import { getTvMetadataProvider } from '@server/api/metadata';
+import MyAnimeList from '@server/api/rating/myanimelist';
 import RottenTomatoes from '@server/api/rating/rottentomatoes';
+import { type RatingResponse } from '@server/api/ratings';
 import TheMovieDb from '@server/api/themoviedb';
 import { MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import { Watchlist } from '@server/entity/Watchlist';
+import { isAnimeMedia } from '@server/lib/serviceDefaults';
 import logger from '@server/logger';
 import { mapTvResult } from '@server/models/Search';
 import { mapSeasonWithEpisodes, mapTvDetails } from '@server/models/Tv';
@@ -201,6 +205,57 @@ tvRoutes.get('/:id/ratings', async (req, res, next) => {
     }
 
     return res.status(200).json(rtratings);
+  } catch (e) {
+    logger.debug('Something went wrong retrieving series ratings', {
+      label: 'API',
+      errorMessage: e.message,
+      tvId: req.params.id,
+    });
+    return next({
+      status: 500,
+      message: 'Unable to retrieve series ratings.',
+    });
+  }
+});
+
+/**
+ * Endpoint combining RottenTomatoes and, for anime, MyAnimeList
+ */
+tvRoutes.get('/:id/ratingscombined', async (req, res, next) => {
+  const tmdb = new TheMovieDb();
+  const rtapi = new RottenTomatoes();
+
+  try {
+    const tv = await tmdb.getTvShow({
+      tvId: Number(req.params.id),
+    });
+
+    const rtratings = await rtapi.getTVRatings(
+      tv.name,
+      tv.first_air_date ? Number(tv.first_air_date.slice(0, 4)) : undefined
+    );
+
+    let malRating;
+    if (isAnimeMedia(tv)) {
+      const malId = await getMalIdFromTmdb(tv.id);
+      if (malId) {
+        malRating = await new MyAnimeList().getRatingByMalId(malId);
+      }
+    }
+
+    if (!rtratings && !malRating) {
+      return next({
+        status: 404,
+        message: 'No ratings found.',
+      });
+    }
+
+    const ratings: RatingResponse = {
+      ...(rtratings ? { rt: rtratings } : {}),
+      ...(malRating ? { mal: malRating } : {}),
+    };
+
+    return res.status(200).json(ratings);
   } catch (e) {
     logger.debug('Something went wrong retrieving series ratings', {
       label: 'API',

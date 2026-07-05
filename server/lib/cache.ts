@@ -11,7 +11,8 @@ export type AvailableCacheIds =
   | 'plextv'
   | 'plexwatchlist'
   | 'tvdb'
-  | 'anilist';
+  | 'anilist'
+  | 'mal';
 
 const DEFAULT_TTL = 300;
 
@@ -51,6 +52,8 @@ const TVDB_MAX_KEYS = 500;
 
 // Seasonal pages plus one resolved list per season.
 const ANILIST_MAX_KEYS = 16;
+
+const MAL_MAX_KEYS = 500;
 
 export interface CacheStats {
   hits: number;
@@ -257,6 +260,10 @@ class CacheManager {
     anilist: new Cache('anilist', 'AniList API', {
       stdTtl: 86400,
       max: ANILIST_MAX_KEYS,
+    }),
+    mal: new Cache('mal', 'MyAnimeList API', {
+      stdTtl: 43200,
+      max: MAL_MAX_KEYS,
     }),
   };
 
