@@ -6,6 +6,7 @@ import { promises as fsp } from 'fs';
 import path from 'path';
 
 const REFRESH_INTERVAL_MSEC = 24 * 3600 * 1000;
+const RETRY_INTERVAL_MSEC = 10 * 60 * 1000;
 const TOP_PAGES = 10; // 10 x 25 entries per ranking, deduped to ~150 shows
 
 const LOCAL_PATH = process.env.CONFIG_DIRECTORY
@@ -21,12 +22,22 @@ interface MalTopCache {
   byPopularity: RankedTmdbAnime[];
 }
 
+let retryAfter = 0;
 let building: Promise<MalTopCache> | null = null;
 
 const readFromDisk = async (): Promise<MalTopCache | null> => {
   try {
     const raw = await fsp.readFile(LOCAL_PATH, 'utf-8');
-    return JSON.parse(raw) as MalTopCache;
+    const cache: MalTopCache = JSON.parse(raw);
+    if (
+      !Array.isArray(cache?.byRating) ||
+      !cache.byRating.length ||
+      !Array.isArray(cache.byPopularity) ||
+      !cache.byPopularity.length
+    ) {
+      return null;
+    }
+    return cache;
   } catch {
     return null;
   }
@@ -81,29 +92,32 @@ const getCache = async (): Promise<MalTopCache> => {
     return onDisk;
   }
 
-  // Only one build runs at a time; concurrent callers await the same promise.
-  if (!building) {
-    building = build().finally(() => {
-      building = null;
-    });
+  if (Date.now() < retryAfter) {
+    if (onDisk) return onDisk;
+    throw new Error('MyAnimeList ranking refresh is temporarily unavailable');
   }
 
-  try {
-    return await building;
-  } catch (e) {
-    // If the refresh fails, fall back to a stale list rather than nothing.
-    if (onDisk) {
-      logger.warn(
-        'Using stale MyAnimeList top anime list after build failure',
-        {
-          label: 'MyAnimeList',
-          errorMessage: e.message,
-        }
-      );
-      return onDisk;
-    }
-    throw e;
+  if (!building) {
+    building = build()
+      .catch((e) => {
+        retryAfter = Date.now() + RETRY_INTERVAL_MSEC;
+        if (!onDisk) throw e;
+        logger.warn(
+          'Using stale MyAnimeList top anime list after build failure',
+          {
+            label: 'MyAnimeList',
+            errorMessage: e.message,
+          }
+        );
+        return onDisk;
+      })
+      .finally(() => {
+        building = null;
+      });
   }
+
+  // Serve cached pages immediately. Only the first load needs to wait for Jikan.
+  return onDisk ?? building;
 };
 
 export const getMalTopAnime = async (
