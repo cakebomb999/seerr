@@ -29,7 +29,6 @@ interface JikanTopResponse {
     mal_id: number;
     type: string | null;
     score: number | null;
-    members: number | null;
   }[];
 }
 
@@ -101,19 +100,11 @@ class MyAnimeList extends ExternalAPI {
     }
   }
 
-  // Fetches the MAL top TV anime ranking, in order, across up to `pages` pages
-  // (25 entries each). No filter ranks by score; 'bypopularity' by members.
-  //
-  // The `type` and `filter` query parameters are intentionally not sent to
-  // Jikan: those variants bypass its cache and currently fail with a 504 when
-  // MyAnimeList is unreachable. Instead we fetch the unfiltered ranking (served
-  // from cache) and narrow it to TV entries, re-sorting by members when the
-  // popularity ranking is requested.
   public async getTopAnime(
     pages: number,
     filter?: MalTopFilter
   ): Promise<MalRankedEntry[]> {
-    const entries: { malId: number; score: number; members: number }[] = [];
+    const entries: MalRankedEntry[] = [];
 
     for (let page = 1; page <= pages; page++) {
       try {
@@ -121,6 +112,8 @@ class MyAnimeList extends ExternalAPI {
           '/top/anime',
           {
             params: {
+              type: 'tv',
+              filter,
               page,
               limit: 25,
             },
@@ -133,7 +126,6 @@ class MyAnimeList extends ExternalAPI {
             entries.push({
               malId: entry.mal_id,
               score: entry.score,
-              members: entry.members ?? 0,
             });
           }
         }
@@ -152,11 +144,7 @@ class MyAnimeList extends ExternalAPI {
       }
     }
 
-    if (filter === 'bypopularity') {
-      entries.sort((a, b) => b.members - a.members);
-    }
-
-    return entries.map(({ malId, score }) => ({ malId, score }));
+    return entries;
   }
 }
 
