@@ -9,9 +9,36 @@ afterEach(() => {
   cacheManager.getCache('mal').flush();
 });
 
-it('requests distinct TV rankings from Jikan and keeps their order', async () => {
+it('reads jikan-edge ratings and retries invalid responses before caching', async () => {
+  const title = 'Sousou no Frieren';
+  const url = 'https://myanimelist.net/anime/52991/Sousou_no_Frieren';
+  const score = 9.24;
+  let calls = 0;
+  mal['axios'].defaults.adapter = async (config) => {
+    calls++;
+    return {
+      config,
+      headers: {},
+      status: 200,
+      statusText: 'OK',
+      data: {
+        data: { title, url, score, scoredBy: calls === 1 ? 'invalid' : 964365 },
+      },
+    };
+  };
+
+  assert.equal(await mal.getRatingByMalId(52991), null);
+  const expected = { title, url, score, scoreCount: 964365 };
+  assert.deepEqual(await mal.getRatingByMalId(52991), expected);
+  assert.deepEqual(await mal.getRatingByMalId(52991), expected);
+  assert.equal(calls, 2);
+});
+
+it('requests distinct TV rankings from jikan-edge and keeps their order', async () => {
   const queries: unknown[] = [];
   mal['axios'].defaults.adapter = async (config) => {
+    assert.equal(config.baseURL, 'https://jikan.lucashdo.com/v1');
+    assert.equal(config.url, '/top/anime');
     queries.push(config.params);
     const ids = config.params.filter ? [3, 1] : [1, 2];
     return {
@@ -20,17 +47,17 @@ it('requests distinct TV rankings from Jikan and keeps their order', async () =>
       status: 200,
       statusText: 'OK',
       data: {
-        data: ids.map((mal_id) => ({ mal_id, type: 'TV', score: 9 })),
-        pagination: { has_next_page: false },
+        data: ids.map((malId) => ({ malId, type: 'TV', score: 9 })),
+        meta: { pagination: { hasNextPage: false } },
       },
     };
   };
 
-  const rated = await mal.getTopAnime(1);
-  const popular = await mal.getTopAnime(1, 'bypopularity');
+  const rated = await mal.getTopAnime(2);
+  const popular = await mal.getTopAnime(2, 'bypopularity');
   assert.deepEqual(queries, [
-    { type: 'tv', filter: undefined, page: 1, limit: 25 },
-    { type: 'tv', filter: 'bypopularity', page: 1, limit: 25 },
+    { type: 'tv', filter: undefined, page: 1, limit: 50 },
+    { type: 'tv', filter: 'bypopularity', page: 1, limit: 50 },
   ]);
   assert.deepEqual(
     rated.map((item) => item.malId),
@@ -51,8 +78,8 @@ it('rejects the entire ranking if a later page fails', async () => {
       status: 200,
       statusText: 'OK',
       data: {
-        data: [{ mal_id: 1, type: 'TV', score: 9 }],
-        pagination: { has_next_page: true },
+        data: [{ malId: 1, type: 'TV', score: 9 }],
+        meta: { pagination: { hasNextPage: true } },
       },
     };
   };

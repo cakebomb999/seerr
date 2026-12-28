@@ -1,8 +1,6 @@
 import ExternalAPI from '@server/api/externalapi';
 import cacheManager from '@server/lib/cache';
 import logger from '@server/logger';
-import { Agent as HttpAgent } from 'http';
-import { Agent as HttpsAgent } from 'https';
 import { z } from 'zod';
 
 export interface MalRating {
@@ -12,24 +10,25 @@ export interface MalRating {
   scoreCount: number;
 }
 
-interface JikanAnimeResponse {
-  data: {
-    mal_id: number;
-    url: string;
-    title: string;
-    score: number | null;
-    scored_by: number | null;
-  };
-}
+const score = z.number().min(0).max(10).nullable();
+
+const animeDetails = z.object({
+  data: z.object({
+    url: z.string().startsWith('https://myanimelist.net/anime/'),
+    title: z.string(),
+    score,
+    scoredBy: z.number().int().nonnegative().nullable(),
+  }),
+});
 
 const topPage = z.object({
-  pagination: z.object({ has_next_page: z.boolean() }),
+  meta: z.object({ pagination: z.object({ hasNextPage: z.boolean() }) }),
   data: z
     .array(
       z.object({
-        mal_id: z.number().int().positive(),
+        malId: z.number().int().positive(),
         type: z.string().nullable(),
-        score: z.number().nullable(),
+        score,
       })
     )
     .nonempty(),
@@ -42,33 +41,17 @@ export interface MalRankedEntry {
 
 export type MalTopFilter = 'bypopularity' | undefined;
 
-// Jikan is a community-run, unauthenticated MyAnimeList API.
-// https://docs.api.jikan.moe
-//
-// While MyAnimeList is flaky upstream, Jikan responds with a 504 for many
-// requests. Two workarounds noticeably raise the success rate:
-//   1. Sending this exact Accept-Encoding value (order and members matter) hits
-//      Jikan's cache instead of forcing an upstream fetch.
-//   2. Forcing HTTP/1.1 avoids failures for requests that would otherwise be
-//      negotiated over HTTP/2, which Jikan does not support.
-// Jikan still replies with gzip, which Node decompresses transparently.
-const JIKAN_ACCEPT_ENCODING = 'gzip, deflate, br, zstd';
-
+// https://jikan.lucashdo.com/docs
 class MyAnimeList extends ExternalAPI {
   constructor() {
     super(
-      'https://api.jikan.moe/v4',
+      'https://jikan.lucashdo.com/v1',
       {},
       {
-        headers: {
-          'Accept-Encoding': JIKAN_ACCEPT_ENCODING,
-        },
-        httpAgent: new HttpAgent({ keepAlive: true }),
-        httpsAgent: new HttpsAgent({ keepAlive: true }),
         nodeCache: cacheManager.getCache('mal').data,
         timeout: 10000,
         rateLimit: {
-          // Jikan is community-run; stay well under its limits.
+          // jikan-edge allows 60 requests per minute across all routes.
           maxRPS: 1,
           maxRequests: 1,
         },
@@ -78,21 +61,22 @@ class MyAnimeList extends ExternalAPI {
 
   public async getRatingByMalId(malId: number): Promise<MalRating | null> {
     try {
-      const response = await this.get<JikanAnimeResponse>(
+      const { data } = await this.get<z.infer<typeof animeDetails>>(
         `/anime/${malId}`,
         undefined,
-        43200
+        43200,
+        { transform: animeDetails.parse }
       );
 
-      if (!response.data.score) {
+      if (!data.score) {
         return null;
       }
 
       return {
-        title: response.data.title,
-        url: response.data.url,
-        score: response.data.score,
-        scoreCount: response.data.scored_by ?? 0,
+        title: data.title,
+        url: data.url,
+        score: data.score,
+        scoreCount: data.scoredBy ?? 0,
       };
     } catch (e) {
       logger.debug('Failed to retrieve MyAnimeList rating', {
@@ -113,18 +97,18 @@ class MyAnimeList extends ExternalAPI {
     for (let page = 1; page <= pages; page++) {
       const response = await this.get<z.infer<typeof topPage>>(
         '/top/anime',
-        { params: { type: 'tv', filter, page, limit: 25 } },
+        { params: { type: 'tv', filter, page, limit: 50 } },
         43200,
         { transform: topPage.parse }
       );
 
       for (const entry of response.data) {
         if (entry.type === 'TV' && entry.score) {
-          entries.push({ malId: entry.mal_id, score: entry.score });
+          entries.push({ malId: entry.malId, score: entry.score });
         }
       }
 
-      if (!response.pagination.has_next_page) {
+      if (!response.meta.pagination.hasNextPage) {
         break;
       }
     }
