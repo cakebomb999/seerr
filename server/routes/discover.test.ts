@@ -39,3 +39,14 @@ it('allows the TV filters on anime discovery', async () => {
     })
     .expect(200);
 });
+
+for (const endpoint of ['seasonal-anime', 'anime/top']) {
+  it(`requires a positive whole page number on ${endpoint}`, async () => {
+    const url = '/api/v1/discover/' + endpoint;
+    for (const page of [0, -1, 1.5]) {
+      await request(app).get(url).query({ page }).expect(400);
+    }
+    await request(app).get(url).expect(200);
+    await request(app).get(url).query({ page: 2 }).expect(200);
+  });
+}

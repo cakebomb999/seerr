@@ -6579,7 +6579,8 @@ paths:
         - in: query
           name: page
           schema:
-            type: number
+            type: integer
+            minimum: 1
             example: 1
             default: 1
       responses:
@@ -6624,7 +6625,8 @@ paths:
         - in: query
           name: page
           schema:
-            type: number
+            type: integer
+            minimum: 1
             example: 1
             default: 1
         - in: query
