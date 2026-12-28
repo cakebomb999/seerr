@@ -235,6 +235,7 @@ class AniListAPI extends ExternalAPI {
       {},
       {
         nodeCache: cacheManager.getCache('anilist').data,
+        timeout: 10000,
         rateLimit: {
           maxRequests: 20,
           maxRPS: 1,

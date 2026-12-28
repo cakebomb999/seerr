@@ -66,6 +66,7 @@ class MyAnimeList extends ExternalAPI {
         httpAgent: new HttpAgent({ keepAlive: true }),
         httpsAgent: new HttpsAgent({ keepAlive: true }),
         nodeCache: cacheManager.getCache('mal').data,
+        timeout: 10000,
         rateLimit: {
           // Jikan is community-run; stay well under its limits.
           maxRPS: 1,
