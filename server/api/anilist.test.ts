@@ -22,6 +22,7 @@ const makeMedia = (
 ): AniListMedia => ({
   id: 1,
   idMal: null,
+  countryOfOrigin: 'JP',
   title: { romaji, english },
   format: 'TV',
   episodes: null,
@@ -123,6 +124,21 @@ describe('buildSearchCandidates', () => {
     );
   });
 
+  it('tries the base title after season abbreviations and TV markers', () => {
+    const title = 'Nezumi-kun no Chokki (TV) 2nd Season';
+    assert.deepEqual(buildSearchCandidates(makeMedia(title)), [
+      title,
+      'Nezumi-kun no Chokki',
+    ]);
+    assert.deepEqual(
+      buildSearchCandidates(makeMedia('Kuang Wang 2', 'Asura S2')),
+      ['Kuang Wang 2', 'Asura S2', 'Asura']
+    );
+    assert.deepEqual(buildSearchCandidates(makeMedia('Raccoon Dog & Fox')), [
+      'Raccoon Dog & Fox',
+    ]);
+  });
+
   it('adds the segment before a colon for subtitled sequels', () => {
     const candidates = buildSearchCandidates(
       makeMedia('Clevatess II: Majuu no Ou to Itsuwari no Yuusha Denshou')
@@ -168,6 +184,16 @@ describe('pickTvSearchResult', () => {
 
   it('returns undefined without japanese results', () => {
     assert.equal(pickTvSearchResult([result(1, 'en', [16])]), undefined);
+  });
+
+  it('matches Chinese anime to animation from China despite Japanese namesakes', () => {
+    const others = [
+      { ...result(42425, 'ja', [16]), origin_country: ['JP'] },
+      { ...result(2, 'zh', [18]), origin_country: ['CN'] },
+    ];
+    const asura = { ...result(247568, 'zh', [16]), origin_country: ['CN'] };
+    assert.equal(pickTvSearchResult([...others, asura], 'CN'), asura);
+    assert.equal(pickTvSearchResult(others, 'CN'), undefined);
   });
 });
 

@@ -32,6 +32,7 @@ export const getCurrentAnimeSeason = (
 export interface AniListMedia {
   id: number;
   idMal: number | null;
+  countryOfOrigin: string | null;
   title: {
     romaji: string | null;
     english: string | null;
@@ -68,6 +69,7 @@ query ($season: MediaSeason, $year: Int, $page: Int) {
           format_in: [TV, TV_SHORT, ONA], sort: POPULARITY_DESC) {
       id
       idMal
+      countryOfOrigin
       title { romaji english }
       format
       episodes
@@ -160,9 +162,10 @@ export const pickCanonicalMalId = (entries: FribbMalEntry[]): number | null => {
 const stripSeasonSuffix = (title: string): string => {
   return title
     .replace(
-      /\s*(?:(?:2nd|3rd|\d+th)\s+season|season\s+\d+|part\s+\d+|(?:II|III|IV|V|VI|VII|VIII|IX|X))\s*$/i,
+      /\s+(?:(?:2nd|3rd|\d+th)\s+season|season\s+\d+|s\d+|part\s+\d+|II|III|IV|V|VI|VII|VIII|IX|X)\s*$/i,
       ''
     )
+    .replace(/\s+\(TV\)\s*$/i, '')
     .trim();
 };
 
@@ -191,12 +194,22 @@ export const buildSearchCandidates = (media: AniListMedia): string[] => {
 interface TvSearchResultLike {
   id: number;
   original_language: string;
+  origin_country?: string[];
   genre_ids: number[];
 }
 
 export const pickTvSearchResult = <T extends TvSearchResultLike>(
-  results: T[]
+  results: T[],
+  countryOfOrigin?: string | null
 ): T | undefined => {
+  if (countryOfOrigin && countryOfOrigin !== 'JP') {
+    return results.find(
+      (result) =>
+        result.origin_country?.includes(countryOfOrigin) &&
+        result.genre_ids?.includes(TMDB_ANIMATION_GENRE_ID)
+    );
+  }
+
   const japanese = results.filter(
     (result) => result.original_language === 'ja'
   );
@@ -398,7 +411,7 @@ const searchTmdbFallback = async (
 ): Promise<number | null> => {
   for (const query of buildSearchCandidates(media)) {
     const response = await tmdb.searchTvShows({ query });
-    const match = pickTvSearchResult(response.results);
+    const match = pickTvSearchResult(response.results, media.countryOfOrigin);
 
     if (match) {
       return match.id;
