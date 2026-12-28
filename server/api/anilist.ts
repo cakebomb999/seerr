@@ -49,6 +49,7 @@ export interface AniListMedia {
 }
 
 interface AniListPageResponse {
+  errors?: unknown[];
   data: {
     Page: {
       pageInfo: {
@@ -242,6 +243,21 @@ class AniListAPI extends ExternalAPI {
         },
       }
     );
+
+    // GraphQL can return errors with HTTP 200. Reject them before ExternalAPI caches the page.
+    this.axios.interceptors.response.use((response) => {
+      const result: AniListPageResponse = response.data;
+      const page = result?.data?.Page;
+      if (
+        result?.errors?.length ||
+        typeof page?.pageInfo?.hasNextPage !== 'boolean' ||
+        !Array.isArray(page.media) ||
+        page.media.some((item) => !item?.id || !item.title)
+      ) {
+        throw new Error('Invalid AniList seasonal response');
+      }
+      return response;
+    });
   }
 
   public async getSeasonalAnime(

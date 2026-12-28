@@ -1,5 +1,5 @@
 import type { AniListMedia } from '@server/api/anilist';
-import {
+import AniListAPI, {
   buildSearchCandidates,
   dedupeByTmdbId,
   extractTmdbTvMapping,
@@ -10,6 +10,7 @@ import {
   pickTvSearchResult,
   resolveMalRankingToTmdb,
 } from '@server/api/anilist';
+import cacheManager from '@server/lib/cache';
 import axios from 'axios';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -298,4 +299,26 @@ describe('dedupeByTmdbId', () => {
       [16498, 21460]
     );
   });
+});
+
+it('retries a GraphQL error returned with HTTP 200 and caches only the valid page', async (t) => {
+  const api = new AniListAPI();
+  t.after(() => cacheManager.getCache('anilist').flush());
+  const media = [makeMedia('Test')];
+  let calls = 0;
+  api['axios'].defaults.adapter = async (config) => ({
+    config,
+    headers: {},
+    status: 200,
+    statusText: 'OK',
+    data: {
+      data: { Page: { media, pageInfo: { hasNextPage: false } } },
+      errors: ++calls === 1 ? [{ message: 'Partial response' }] : [],
+    },
+  });
+  const load = () => api.getSeasonalAnime('WINTER', 2026);
+  await assert.rejects(load(), /Invalid AniList/);
+  assert.deepEqual(await load(), media);
+  assert.deepEqual(await load(), media);
+  assert.equal(calls, 2);
 });
