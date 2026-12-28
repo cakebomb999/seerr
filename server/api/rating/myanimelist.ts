@@ -133,4 +133,5 @@ class MyAnimeList extends ExternalAPI {
   }
 }
 
-export default MyAnimeList;
+// One queue for ranking pages and all detail requests.
+export default new MyAnimeList();

@@ -1,6 +1,6 @@
 import type { RankedTmdbAnime } from '@server/api/anilist';
 import { getMalToTmdbMap, resolveMalRankingToTmdb } from '@server/api/anilist';
-import MyAnimeList from '@server/api/rating/myanimelist';
+import mal from '@server/api/rating/myanimelist';
 import logger from '@server/logger';
 import { promises as fsp } from 'fs';
 import path from 'path';
@@ -34,7 +34,6 @@ const readFromDisk = async (): Promise<MalTopCache | null> => {
 const build = async (): Promise<MalTopCache> => {
   logger.info('Building MyAnimeList top anime list', { label: 'MyAnimeList' });
 
-  const mal = new MyAnimeList();
   const malToTmdb = await getMalToTmdbMap();
 
   // Sequential, not parallel: one shared rate-limited client, and Jikan is

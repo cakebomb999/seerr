@@ -1,6 +1,6 @@
 import { getMalIdFromTmdb } from '@server/api/anilist';
 import { getTvMetadataProvider } from '@server/api/metadata';
-import MyAnimeList from '@server/api/rating/myanimelist';
+import mal from '@server/api/rating/myanimelist';
 import RottenTomatoes from '@server/api/rating/rottentomatoes';
 import { type RatingResponse } from '@server/api/ratings';
 import TheMovieDb from '@server/api/themoviedb';
@@ -239,7 +239,7 @@ tvRoutes.get('/:id/ratingscombined', async (req, res, next) => {
     if (isAnimeMedia(tv)) {
       const malId = await getMalIdFromTmdb(tv.id);
       if (malId) {
-        malRating = await new MyAnimeList().getRatingByMalId(malId);
+        malRating = await mal.getRatingByMalId(malId);
       }
     }
 

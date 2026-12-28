@@ -1,12 +1,15 @@
-import MyAnimeList from '@server/api/rating/myanimelist';
+import mal from '@server/api/rating/myanimelist';
 import cacheManager from '@server/lib/cache';
 import assert from 'node:assert/strict';
 import { afterEach, it } from 'node:test';
 
-afterEach(() => cacheManager.getCache('mal').flush());
+const adapter = mal['axios'].defaults.adapter;
+afterEach(() => {
+  mal['axios'].defaults.adapter = adapter;
+  cacheManager.getCache('mal').flush();
+});
 
 it('requests distinct TV rankings from Jikan and keeps their order', async () => {
-  const mal = new MyAnimeList();
   const queries: unknown[] = [];
   mal['axios'].defaults.adapter = async (config) => {
     queries.push(config.params);
@@ -40,7 +43,6 @@ it('requests distinct TV rankings from Jikan and keeps their order', async () =>
 });
 
 it('rejects the entire ranking if a later page fails', async () => {
-  const mal = new MyAnimeList();
   mal['axios'].defaults.adapter = async (config) => {
     if (config.params.page === 2) throw new Error('HTTP 504');
     return {
