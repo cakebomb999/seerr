@@ -48,15 +48,14 @@ const build = async (): Promise<MalTopCache> => {
     byPopularity: resolveMalRankingToTmdb(popularityRanking, malToTmdb),
   };
 
-  // A build that resolved nothing (e.g. Jikan returned an empty or errored
-  // response) must not overwrite a previously good list. Throwing here lets
-  // getCache fall back to the stale on-disk cache.
-  if (cache.byRating.length === 0 && cache.byPopularity.length === 0) {
-    throw new Error('MyAnimeList returned no top anime');
+  if (!cache.byRating.length || !cache.byPopularity.length) {
+    throw new Error('Incomplete MyAnimeList rankings');
   }
 
   try {
-    await fsp.writeFile(LOCAL_PATH, JSON.stringify(cache));
+    const tmp = LOCAL_PATH + '.tmp';
+    await fsp.writeFile(tmp, JSON.stringify(cache));
+    await fsp.rename(tmp, LOCAL_PATH);
   } catch (e) {
     logger.warn('Failed to persist MyAnimeList top anime list', {
       label: 'MyAnimeList',

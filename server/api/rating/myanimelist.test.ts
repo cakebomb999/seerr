@@ -38,3 +38,21 @@ it('requests distinct TV rankings from Jikan and keeps their order', async () =>
     [3, 1]
   );
 });
+
+it('rejects the entire ranking if a later page fails', async () => {
+  const mal = new MyAnimeList();
+  mal['axios'].defaults.adapter = async (config) => {
+    if (config.params.page === 2) throw new Error('HTTP 504');
+    return {
+      config,
+      headers: {},
+      status: 200,
+      statusText: 'OK',
+      data: {
+        data: [{ mal_id: 1, type: 'TV', score: 9 }],
+        pagination: { has_next_page: true },
+      },
+    };
+  };
+  await assert.rejects(mal.getTopAnime(2), /HTTP 504/);
+});

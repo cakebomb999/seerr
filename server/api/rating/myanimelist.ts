@@ -3,6 +3,7 @@ import cacheManager from '@server/lib/cache';
 import logger from '@server/logger';
 import { Agent as HttpAgent } from 'http';
 import { Agent as HttpsAgent } from 'https';
+import { z } from 'zod';
 
 export interface MalRating {
   title: string;
@@ -21,16 +22,18 @@ interface JikanAnimeResponse {
   };
 }
 
-interface JikanTopResponse {
-  pagination: {
-    has_next_page: boolean;
-  };
-  data: {
-    mal_id: number;
-    type: string | null;
-    score: number | null;
-  }[];
-}
+const topPage = z.object({
+  pagination: z.object({ has_next_page: z.boolean() }),
+  data: z
+    .array(
+      z.object({
+        mal_id: z.number().int().positive(),
+        type: z.string().nullable(),
+        score: z.number().nullable(),
+      })
+    )
+    .nonempty(),
+});
 
 export interface MalRankedEntry {
   malId: number;
@@ -107,39 +110,20 @@ class MyAnimeList extends ExternalAPI {
     const entries: MalRankedEntry[] = [];
 
     for (let page = 1; page <= pages; page++) {
-      try {
-        const response = await this.get<JikanTopResponse>(
-          '/top/anime',
-          {
-            params: {
-              type: 'tv',
-              filter,
-              page,
-              limit: 25,
-            },
-          },
-          43200
-        );
+      const response = await this.get<z.infer<typeof topPage>>(
+        '/top/anime',
+        { params: { type: 'tv', filter, page, limit: 25 } },
+        43200,
+        { transform: topPage.parse }
+      );
 
-        for (const entry of response.data) {
-          if (entry.type === 'TV' && entry.score) {
-            entries.push({
-              malId: entry.mal_id,
-              score: entry.score,
-            });
-          }
+      for (const entry of response.data) {
+        if (entry.type === 'TV' && entry.score) {
+          entries.push({ malId: entry.mal_id, score: entry.score });
         }
+      }
 
-        if (!response.pagination.has_next_page) {
-          break;
-        }
-      } catch (e) {
-        // On a transient failure (e.g. rate limit) keep the pages we have.
-        logger.debug('Stopped fetching MyAnimeList top anime early', {
-          label: 'MyAnimeList',
-          errorMessage: e.message,
-          page,
-        });
+      if (!response.pagination.has_next_page) {
         break;
       }
     }
