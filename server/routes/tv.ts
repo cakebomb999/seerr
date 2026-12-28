@@ -230,20 +230,24 @@ tvRoutes.get('/:id/ratingscombined', async (req, res, next) => {
       tvId: Number(req.params.id),
     });
 
-    const rtratings = await rtapi.getTVRatings(
-      tv.name,
-      tv.first_air_date ? Number(tv.first_air_date.slice(0, 4)) : undefined
-    );
+    const [rt, anime] = await Promise.allSettled([
+      rtapi.getTVRatings(
+        tv.name,
+        tv.first_air_date ? Number(tv.first_air_date.slice(0, 4)) : undefined
+      ),
+      isAnimeMedia(tv)
+        ? getMalIdFromTmdb(tv.id).then((id) =>
+            id ? mal.getRatingByMalId(id) : null
+          )
+        : null,
+    ]);
 
-    let malRating;
-    if (isAnimeMedia(tv)) {
-      const malId = await getMalIdFromTmdb(tv.id);
-      if (malId) {
-        malRating = await mal.getRatingByMalId(malId);
-      }
-    }
+    const rtratings = rt.status === 'fulfilled' ? rt.value : null;
+    const malRating = anime.status === 'fulfilled' ? anime.value : null;
 
     if (!rtratings && !malRating) {
+      if (rt.status === 'rejected') throw rt.reason;
+      if (anime.status === 'rejected') throw anime.reason;
       return next({
         status: 404,
         message: 'No ratings found.',

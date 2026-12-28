@@ -179,15 +179,19 @@ class RottenTomatoes extends ExternalAPI {
   ): Promise<RTRating | null> {
     try {
       const filters = encodeURIComponent('isEmsSearchable=1 AND type:"tv"');
-      const data = await this.post<RTAlgoliaSearchResponse>('/queries', {
-        requests: [
-          {
-            indexName: 'content_rt',
-            query: name,
-            params: `filters=${filters}&hitsPerPage=20`,
-          },
-        ],
-      });
+      const data = await this.post<RTAlgoliaSearchResponse>(
+        '/queries',
+        {
+          requests: [
+            {
+              indexName: 'content_rt',
+              query: name,
+              params: `filters=${filters}&hitsPerPage=20`,
+            },
+          ],
+        },
+        { timeout: 10000 }
+      );
 
       const contentResults = data.results.find((r) => r.index === 'content_rt');
       const tvshow = best(contentResults?.hits || [], name, year);
