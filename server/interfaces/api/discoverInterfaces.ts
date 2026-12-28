@@ -1,3 +1,5 @@
+import type Media from '@server/entity/Media';
+
 export interface GenreSliderItem {
   id: number;
   name: string;
@@ -24,6 +26,7 @@ export interface SeasonalAnimeResult {
   ratingKey: string;
   tmdbId: number;
   mediaType: 'tv';
+  mediaInfo?: Pick<Media, 'status' | 'hasActiveRequest'>;
   title: string;
 }
 
@@ -39,6 +42,7 @@ export interface TopAnimeResult {
   ratingKey: string;
   tmdbId: number;
   mediaType: 'tv';
+  mediaInfo?: Pick<Media, 'status' | 'hasActiveRequest'>;
   malScore: number;
 }
 

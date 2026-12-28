@@ -1311,10 +1311,13 @@ components:
           type: number
           readOnly: true
           nullable: true
+        hasActiveRequest:
+          type: boolean
+          readOnly: true
         status:
           type: number
           example: 0
-          description: Availability of the media. 1 = `UNKNOWN`, 2 = `PENDING`, 3 = `PROCESSING`, 4 = `PARTIALLY_AVAILABLE`, 5 = `AVAILABLE`, 6 = `DELETED`
+          description: Availability of the media. 1 = `UNKNOWN`, 2 = `PENDING`, 3 = `PROCESSING`, 4 = `PARTIALLY_AVAILABLE`, 5 = `AVAILABLE`, 6 = `BLOCKLISTED`, 7 = `DELETED`
         requests:
           type: array
           readOnly: true
@@ -6610,6 +6613,8 @@ paths:
                           example: 1429
                         ratingKey:
                           type: string
+                        mediaInfo:
+                          $ref: '#/components/schemas/MediaInfo'
                         mediaType:
                           type: string
                           example: tv
@@ -6662,6 +6667,8 @@ paths:
                           example: 209867
                         ratingKey:
                           type: string
+                        mediaInfo:
+                          $ref: '#/components/schemas/MediaInfo'
                         mediaType:
                           type: string
                           example: tv

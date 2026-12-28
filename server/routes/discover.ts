@@ -6,7 +6,7 @@ import TheMovieDb, {
 } from '@server/api/themoviedb';
 import { ANIME_KEYWORD_ID } from '@server/api/themoviedb/constants';
 import type { TmdbKeyword } from '@server/api/themoviedb/interfaces';
-import { MediaType } from '@server/constants/media';
+import { MediaStatus, MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import { User } from '@server/entity/User';
@@ -18,6 +18,7 @@ import type {
   WatchlistResponse,
 } from '@server/interfaces/api/discoverInterfaces';
 import { getMalTopAnime } from '@server/lib/malTopAnime';
+import { Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { mapProductionCompany } from '@server/models/Movie';
@@ -1034,6 +1035,41 @@ discoverRoutes.get<{ language: string }, GenreSliderItem[]>(
   }
 );
 
+// Apply user visibility before pagination without modifying the shared rankings.
+const visibleAnime = async <T extends { tmdbId: number }>(
+  items: T[],
+  user?: User
+) => {
+  const media = await Media.getRelatedMedia(
+    user,
+    items.map(({ tmdbId }) => ({ tmdbId, mediaType: MediaType.TV })),
+    { includeActiveRequest: true }
+  );
+  const byId = new Map(media.map((item) => [item.tmdbId, item]));
+  const { hideAvailable, hideRequested, hideBlocklisted } = getSettings().main;
+  const showBlocklisted = user?.hasPermission(Permission.MANAGE_BLOCKLIST)
+    ? !hideBlocklisted
+    : user?.hasPermission(Permission.VIEW_BLOCKLIST);
+
+  return items.flatMap((item) => {
+    const match = byId.get(item.tmdbId);
+    if (
+      (!showBlocklisted && match?.status === MediaStatus.BLOCKLISTED) ||
+      (hideRequested && match?.hasActiveRequest) ||
+      (hideAvailable &&
+        (match?.status === MediaStatus.AVAILABLE ||
+          match?.status === MediaStatus.PARTIALLY_AVAILABLE))
+    ) {
+      return [];
+    }
+    const mediaInfo = match && {
+      status: match.status,
+      hasActiveRequest: match.hasActiveRequest,
+    };
+    return [{ ...item, mediaInfo }];
+  });
+};
+
 discoverRoutes.get<Record<string, unknown>, SeasonalAnimeResponse>(
   '/seasonal-anime',
   async (req, res, next) => {
@@ -1042,7 +1078,7 @@ discoverRoutes.get<Record<string, unknown>, SeasonalAnimeResponse>(
     const offset = (page - 1) * itemsPerPage;
 
     try {
-      const items = await getSeasonalAnimeList();
+      const items = await visibleAnime(await getSeasonalAnimeList(), req.user);
 
       return res.status(200).json({
         page,
@@ -1054,6 +1090,7 @@ discoverRoutes.get<Record<string, unknown>, SeasonalAnimeResponse>(
           tmdbId: item.tmdbId,
           mediaType: 'tv' as const,
           title: item.title,
+          mediaInfo: item.mediaInfo,
         })),
       });
     } catch (e) {
@@ -1078,7 +1115,7 @@ discoverRoutes.get<Record<string, unknown>, TopAnimeResponse>(
     const sort = req.query.sort === 'popularity' ? 'popularity' : 'rating';
 
     try {
-      const items = await getMalTopAnime(sort);
+      const items = await visibleAnime(await getMalTopAnime(sort), req.user);
 
       return res.status(200).json({
         page,
@@ -1090,6 +1127,7 @@ discoverRoutes.get<Record<string, unknown>, TopAnimeResponse>(
           tmdbId: item.tmdbId,
           mediaType: 'tv' as const,
           malScore: item.malScore,
+          mediaInfo: item.mediaInfo,
         })),
       });
     } catch (e) {
