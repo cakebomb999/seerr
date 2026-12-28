@@ -7,7 +7,7 @@ import path from 'path';
 
 const REFRESH_INTERVAL_MSEC = 24 * 3600 * 1000;
 const RETRY_INTERVAL_MSEC = 10 * 60 * 1000;
-const TOP_PAGES = 10; // 10 x 25 entries per ranking, deduped to ~150 shows
+const TOP_PAGES = 5; // 5 x 50 entries per ranking before deduplication
 
 const LOCAL_PATH = process.env.CONFIG_DIRECTORY
   ? `${process.env.CONFIG_DIRECTORY}/mal-top-anime.json`
@@ -48,8 +48,7 @@ const build = async (): Promise<MalTopCache> => {
 
   const malToTmdb = await getMalToTmdbMap();
 
-  // Sequential, not parallel: one shared rate-limited client, and Jikan is
-  // quick to 429 on bursts.
+  // Both rankings share the same rate limit with detail requests.
   const ratingRanking = await mal.getTopAnime(TOP_PAGES);
   const popularityRanking = await mal.getTopAnime(TOP_PAGES, 'bypopularity');
 
@@ -116,7 +115,7 @@ const getCache = async (): Promise<MalTopCache> => {
       });
   }
 
-  // Serve cached pages immediately. Only the first load needs to wait for Jikan.
+  // Serve cached pages immediately. Only the first load waits for the provider.
   return onDisk ?? building;
 };
 
