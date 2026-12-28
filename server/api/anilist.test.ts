@@ -4,10 +4,13 @@ import {
   dedupeByTmdbId,
   extractTmdbTvMapping,
   getCurrentAnimeSeason,
+  getMalIdFromTmdb,
+  getMalToTmdbMap,
   pickCanonicalMalId,
   pickTvSearchResult,
   resolveMalRankingToTmdb,
 } from '@server/api/anilist';
+import axios from 'axios';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
@@ -226,7 +229,6 @@ describe('pickCanonicalMalId', () => {
 describe('resolveMalRankingToTmdb', () => {
   const malToTmdb = new Map<number, number>([
     [16498, 1429], // AoT S1
-    [25777, 1429], // AoT S2 -> same show
     [52991, 209867], // Frieren
     [999999, 5], // maps, unique
   ]);
@@ -247,16 +249,26 @@ describe('resolveMalRankingToTmdb', () => {
     );
   });
 
-  it('keeps the first (highest-ranked) entry per tmdb show', () => {
+  it('uses the same MAL entry for rankings and details when a sequel scores higher', async (t) => {
+    t.mock.method(axios, 'get', async () => ({
+      data: [25777, 16498].map((mal_id) => ({
+        mal_id,
+        type: 'TV',
+        themoviedb_id: { tv: 1429 },
+        season: mal_id === 16498 ? 1 : 2,
+      })),
+    }));
+    const mapping = await getMalToTmdbMap();
+    assert.equal(await getMalIdFromTmdb(1429), 16498);
     assert.deepEqual(
       resolveMalRankingToTmdb(
         [
-          { malId: 25777, score: 9.0 }, // AoT S2 first
-          { malId: 16498, score: 8.6 }, // AoT S1 later -> dropped
+          { malId: 25777, score: 9.0 },
+          { malId: 16498, score: 8.6 },
         ],
-        malToTmdb
+        mapping
       ),
-      [{ tmdbId: 1429, malScore: 9.0 }]
+      [{ tmdbId: 1429, malScore: 8.6 }]
     );
   });
 

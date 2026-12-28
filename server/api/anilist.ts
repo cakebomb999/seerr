@@ -300,8 +300,6 @@ const loadFribbMappings = async () => {
     }
 
     if (resolved && entry.mal_id) {
-      malToTmdb.set(entry.mal_id, resolved.tmdbId);
-
       const candidates = malCandidates.get(resolved.tmdbId) ?? [];
       candidates.push({
         malId: entry.mal_id,
@@ -317,6 +315,8 @@ const loadFribbMappings = async () => {
     const malId = pickCanonicalMalId(candidates);
     if (malId) {
       tmdbToMal.set(tmdbId, malId);
+      // Rank the same base series that supplies the detail page score.
+      malToTmdb.set(malId, tmdbId);
     }
   }
 
@@ -353,9 +353,6 @@ export interface RankedTmdbAnime {
   malScore: number;
 }
 
-// Turns a MAL-ordered ranking into a TMDB-ordered list. Each MAL entry is a
-// season; multiple resolve to one TMDB show, so keep the first (highest-ranked)
-// occurrence per show. Entries without a TMDB mapping are dropped.
 export const resolveMalRankingToTmdb = (
   ranking: MalRankedEntry[],
   malToTmdb: Map<number, number>

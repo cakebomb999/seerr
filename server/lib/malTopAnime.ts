@@ -15,6 +15,7 @@ const LOCAL_PATH = process.env.CONFIG_DIRECTORY
 export type MalTopSort = 'rating' | 'popularity';
 
 interface MalTopCache {
+  version?: 2;
   updatedAt: number;
   byRating: RankedTmdbAnime[];
   byPopularity: RankedTmdbAnime[];
@@ -42,6 +43,7 @@ const build = async (): Promise<MalTopCache> => {
   const popularityRanking = await mal.getTopAnime(TOP_PAGES, 'bypopularity');
 
   const cache: MalTopCache = {
+    version: 2,
     updatedAt: Date.now(),
     byRating: resolveMalRankingToTmdb(ratingRanking, malToTmdb),
     byPopularity: resolveMalRankingToTmdb(popularityRanking, malToTmdb),
@@ -72,7 +74,10 @@ const build = async (): Promise<MalTopCache> => {
 
 const getCache = async (): Promise<MalTopCache> => {
   const onDisk = await readFromDisk();
-  if (onDisk && Date.now() - onDisk.updatedAt < REFRESH_INTERVAL_MSEC) {
+  if (
+    onDisk?.version === 2 &&
+    Date.now() - onDisk.updatedAt < REFRESH_INTERVAL_MSEC
+  ) {
     return onDisk;
   }
 
