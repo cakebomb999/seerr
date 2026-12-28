@@ -258,26 +258,15 @@ class TheMovieDb extends ExternalAPI implements TvShowProvider {
     language = this.locale,
     year,
   }: SingleSearchOptions): Promise<TmdbSearchTvResponse> => {
-    try {
-      const data = await this.get<TmdbSearchTvResponse>('/search/tv', {
-        params: {
-          query,
-          page,
-          include_adult: includeAdult,
-          language,
-          first_air_date_year: year,
-        },
-      });
-
-      return data;
-    } catch {
-      return {
-        page: 1,
-        results: [],
-        total_pages: 1,
-        total_results: 0,
-      };
-    }
+    return this.get<TmdbSearchTvResponse>('/search/tv', {
+      params: {
+        query,
+        page,
+        include_adult: includeAdult,
+        language,
+        first_air_date_year: year,
+      },
+    });
   };
 
   public getPerson = async ({

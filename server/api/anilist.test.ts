@@ -6,6 +6,7 @@ import AniListAPI, {
   getCurrentAnimeSeason,
   getMalIdFromTmdb,
   getMalToTmdbMap,
+  getSeasonalAnimeList,
   pickCanonicalMalId,
   pickTvSearchResult,
   resolveMalRankingToTmdb,
@@ -321,4 +322,28 @@ it('retries a GraphQL error returned with HTTP 200 and caches only the valid pag
   assert.deepEqual(await load(), media);
   assert.deepEqual(await load(), media);
   assert.equal(calls, 2);
+});
+
+it('caches a failed TMDB fallback for ten minutes instead of a day', async (t) => {
+  const cache = cacheManager.getCache('anilist').data;
+  const previous = axios.defaults.adapter;
+  t.after(() => {
+    axios.defaults.adapter = previous;
+    cache.flushAll();
+  });
+  t.mock.method(axios, 'get', async () => ({ data: [] }));
+  t.mock.method(AniListAPI.prototype, 'getSeasonalAnime', async () => [
+    makeMedia('Unmapped'),
+  ]);
+  let searches = 0;
+  axios.defaults.adapter = async (config) => {
+    if (config.url === '/search/tv') searches++;
+    throw new Error('HTTP 503');
+  };
+  const { season, year } = getCurrentAnimeSeason();
+  assert.deepEqual(await getSeasonalAnimeList(), []);
+  assert.equal(searches, 1);
+  const ttl =
+    (cache.getTtl(`seasonal-resolved-${season}-${year}`) ?? 0) - Date.now();
+  assert.ok(ttl > 590000 && ttl < 601000);
 });
